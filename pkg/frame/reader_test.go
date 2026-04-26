@@ -425,6 +425,18 @@ func TestReader(t *testing.T) {
 
 			frame, err := reader.Read()
 			require.NoError(t, err)
+
+			// RawBytes must round-trip the original wire input.
+			require.Equal(t, ca.raw, frame.GetRawBytes())
+
+			// Clear RawBytes for the struct comparison since test cases
+			// don't carry an expected RawBytes value.
+			switch ff := frame.(type) {
+			case *V1Frame:
+				ff.RawBytes = nil
+			case *V2Frame:
+				ff.RawBytes = nil
+			}
 			require.Equal(t, ca.frame, frame)
 		})
 	}

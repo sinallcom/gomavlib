@@ -68,6 +68,11 @@ type V2Frame struct {
 	SignatureLinkID     byte
 	SignatureTimestamp  uint64
 	Signature           *V2Signature
+
+	// RawBytes is the original wire encoding captured by Reader.Read,
+	// including magic + header + payload + checksum + (optional) signature.
+	// Nil for frames constructed by user code. See Frame.GetRawBytes.
+	RawBytes []byte
 }
 
 // GetSystemID implements Frame.
@@ -98,6 +103,11 @@ func (f V2Frame) IsSigned() bool {
 // GetChecksum implements Frame.
 func (f V2Frame) GetChecksum() uint16 {
 	return f.Checksum
+}
+
+// GetRawBytes implements Frame.
+func (f V2Frame) GetRawBytes() []byte {
+	return f.RawBytes
 }
 
 // GenerateChecksum implements Frame.
@@ -152,12 +162,18 @@ func (f V2Frame) GenerateSignature(key *V2Key) *V2Signature {
 	return sig
 }
 
-func (f *V2Frame) unmarshal(br *bufio.Reader) error {
+func (f *V2Frame) unmarshal(br *bufio.Reader, magicByte byte) error {
+	// raw capture: magic + 9-byte header + payload + 2-byte checksum + optional 13-byte signature
+	// Worst case: 1 + 9 + 253 + 2 + 13 = 278.
+	f.RawBytes = make([]byte, 0, 278)
+	f.RawBytes = append(f.RawBytes, magicByte)
+
 	// header
 	buf, err := peekAndDiscard(br, 9)
 	if err != nil {
 		return err
 	}
+	f.RawBytes = append(f.RawBytes, buf...)
 
 	msgLen := buf[0]
 	f.IncompatibilityFlag = buf[1]
@@ -180,6 +196,7 @@ func (f *V2Frame) unmarshal(br *bufio.Reader) error {
 		if err != nil {
 			return err
 		}
+		f.RawBytes = append(f.RawBytes, msgEncoded...)
 	}
 	f.Message = &message.MessageRaw{
 		ID:      msgID,
@@ -191,6 +208,7 @@ func (f *V2Frame) unmarshal(br *bufio.Reader) error {
 	if err != nil {
 		return err
 	}
+	f.RawBytes = append(f.RawBytes, buf...)
 	f.Checksum = binary.LittleEndian.Uint16(buf)
 
 	// signature
@@ -199,6 +217,7 @@ func (f *V2Frame) unmarshal(br *bufio.Reader) error {
 		if err != nil {
 			return err
 		}
+		f.RawBytes = append(f.RawBytes, buf...)
 
 		f.SignatureLinkID = buf[0]
 		f.SignatureTimestamp = uint48Decode(buf[1:])

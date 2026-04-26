@@ -27,6 +27,14 @@ type Frame interface {
 	// generates the checksum of the frame.
 	GenerateChecksum(byte) uint16
 
-	unmarshal(*bufio.Reader) error
+	// GetRawBytes returns the original wire encoding for frames produced by
+	// Reader.Read. The returned slice is the on-wire frame including magic,
+	// header, payload, checksum, and (for V2) any signature; it is captured
+	// before any local re-encoding the reader may perform for messages with
+	// string fields or trailing empty bytes. Returns nil for frames built by
+	// user code via marshalTo.
+	GetRawBytes() []byte
+
+	unmarshal(*bufio.Reader, byte) error
 	marshalTo([]byte, []byte) (int, error)
 }

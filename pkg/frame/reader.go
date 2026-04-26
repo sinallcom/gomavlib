@@ -137,7 +137,7 @@ func (r *Reader) Read() (Frame, error) {
 		return nil, newError("invalid magic byte: %x", magicByte)
 	}
 
-	err = f.unmarshal(r.BufByteReader)
+	err = f.unmarshal(r.BufByteReader, magicByte)
 	if err != nil {
 		return nil, newError("%s", err.Error())
 	}

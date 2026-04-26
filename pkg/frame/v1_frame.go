@@ -31,6 +31,11 @@ type V1Frame struct {
 	ComponentID    byte
 	Message        message.Message
 	Checksum       uint16
+
+	// RawBytes is the original wire encoding captured by Reader.Read,
+	// including magic + header + payload + checksum. Nil for frames
+	// constructed by user code. See Frame.GetRawBytes for semantics.
+	RawBytes []byte
 }
 
 // GetSystemID implements Frame.
@@ -58,6 +63,11 @@ func (f V1Frame) GetChecksum() uint16 {
 	return f.Checksum
 }
 
+// GetRawBytes implements Frame.
+func (f V1Frame) GetRawBytes() []byte {
+	return f.RawBytes
+}
+
 // GenerateChecksum implements Frame.
 func (f V1Frame) GenerateChecksum(crcExtra byte) uint16 {
 	msg := f.GetMessage().(*message.MessageRaw)
@@ -75,12 +85,18 @@ func (f V1Frame) GenerateChecksum(crcExtra byte) uint16 {
 	return h.Sum16()
 }
 
-func (f *V1Frame) unmarshal(br *bufio.Reader) error {
+func (f *V1Frame) unmarshal(br *bufio.Reader, magicByte byte) error {
+	// raw capture: magic + 5-byte header + payload + 2-byte checksum
+	// Pre-size to the V1 worst case (1 + 5 + 255 + 2 = 263) and grow.
+	f.RawBytes = make([]byte, 0, 263)
+	f.RawBytes = append(f.RawBytes, magicByte)
+
 	// header
 	buf, err := peekAndDiscard(br, 5)
 	if err != nil {
 		return err
 	}
+	f.RawBytes = append(f.RawBytes, buf...)
 
 	msgLen := buf[0]
 	f.SequenceNumber = buf[1]
@@ -96,6 +112,7 @@ func (f *V1Frame) unmarshal(br *bufio.Reader) error {
 		if err != nil {
 			return err
 		}
+		f.RawBytes = append(f.RawBytes, msgEncoded...)
 	}
 	f.Message = &message.MessageRaw{
 		ID:      uint32(msgID),
@@ -107,6 +124,7 @@ func (f *V1Frame) unmarshal(br *bufio.Reader) error {
 	if err != nil {
 		return err
 	}
+	f.RawBytes = append(f.RawBytes, buf...)
 	f.Checksum = binary.LittleEndian.Uint16(buf)
 
 	return nil
